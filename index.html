@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#111111">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Fencing Quotation Calculator</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,Arial;margin:0;background:#f6f6f6}
+    .wrap{max-width:760px;margin:auto;padding:16px}
+    .card{background:#fff;border-radius:14px;padding:14px;margin:12px 0;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+    h1{font-size:20px;margin:8px 0 14px}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    label{font-size:13px;color:#444}
+    input,select{width:100%;padding:10px;border:1px solid #ddd;border-radius:10px;font-size:15px}
+    .total{font-size:22px;font-weight:800}
+    .row{display:flex;justify-content:space-between;margin:6px 0;font-size:14px}
+    .btns{display:flex;gap:10px}
+    button{flex:1;padding:12px;border:0;border-radius:12px;font-weight:700;font-size:15px;cursor:pointer}
+    .primary{background:#111;color:#fff}
+    .secondary{background:#e9e9e9}
+    @media (max-width:640px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>🧾 Fencing Quotation Calculator</h1>
+
+      <div class="grid">
+        <div>
+          <label>Length (ft)</label>
+          <input id="length" type="number" value="50" min="1" />
+        </div>
+
+        <div>
+          <label>Height (ft)</label>
+          <select id="height">
+            <option value="5">5 ft</option>
+            <option value="6">6 ft</option>
+          </select>
+        </div>
+
+        <div>
+          <label>Stone spacing (ft)</label>
+          <select id="spacing">
+            <option value="8">8 ft</option>
+            <option value="10">10 ft</option>
+          </select>
+        </div>
+
+        <div>
+          <label>Barbed lines</label>
+          <select id="lines">
+            <option value="3">3 lines</option>
+            <option value="4">4 lines</option>
+          </select>
+        </div>
+
+        <div>
+          <label>Mesh type</label>
+          <select id="meshType">
+            <option>Chain Link (GI Wire)</option>
+            <option>Ayush Wire</option>
+          </select>
+        </div>
+
+        <div>
+          <label>Thickness</label>
+          <select id="thickness"></select>
+        </div>
+
+        <div>
+          <label>Mesh size</label>
+          <select id="meshSize"></select>
+        </div>
+
+        <div>
+          <label>Barbed type</label>
+          <select id="barbedType">
+            <option>Normal</option>
+            <option>Ayush</option>
+          </select>
+        </div>
+
+        <div>
+          <label>Kattu kambi</label>
+          <select id="kattuType">
+            <option>Normal</option>
+            <option>Ayush</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-top:14px" class="btns">
+        <button class="primary" onclick="calc()">CALCULATE</button>
+        <button class="secondary" onclick="resetAll()">RESET</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row"><b>Grand Total</b> <span class="total" id="grand">₹ 0.00</span></div>
+      <hr style="border:0;border-top:1px solid #eee;margin:12px 0">
+
+      <div id="breakdown"></div>
+    </div>
+  </div>
+
+<script>
+  const meshRates = {
+    "Chain Link (GI Wire)": {
+      "2.5mm": {"2x2":18.50,"3x3":13.50,"4x4":10.50},
+      "3.0mm": {"3x3":22.00,"4x4":27.00}
+    },
+    "Ayush Wire": {
+      "Ayush": {"2x2":20.50,"3x3":15.50}
+    }
+  };
+
+  const stoneRates = {
+    5: {standingFt:7, standingRate:430, supportFt:6, supportRate:400},
+    6: {standingFt:8, standingRate:530, supportFt:7, supportRate:400}
+  };
+
+  const barbedRates = {Normal:125, Ayush:135};
+  const kattuRates  = {Normal:125, Ayush:135};
+
+  const labourPerStone = 200;
+  const barbedFtPerKg = 33;
+  const kattuKgPer50ft = 2;
+
+  const $ = id => document.getElementById(id);
+
+  function loadOptions(){
+    const type = $("meshType").value;
+    const tSel = $("thickness");
+    tSel.innerHTML = "";
+    const thicknessList = Object.keys(meshRates[type]);
+    thicknessList.forEach(t=>{
+      const o=document.createElement("option");o.textContent=t;o.value=t;tSel.appendChild(o);
+    });
+
+    loadSizes();
+  }
+
+  function loadSizes(){
+    const type = $("meshType").value;
+    const thick = $("thickness").value;
+    const sizeSel = $("meshSize");
+    sizeSel.innerHTML="";
+    Object.keys(meshRates[type][thick]).forEach(s=>{
+      const o=document.createElement("option");o.textContent=s;o.value=s;sizeSel.appendChild(o);
+    });
+  }
+
+  $("meshType").addEventListener("change", ()=>{loadOptions(); calc();});
+  $("thickness").addEventListener("change", ()=>{loadSizes(); calc();});
+  ["length","height","spacing","lines","meshSize","barbedType","kattuType"]
+    .forEach(id=>$(id).addEventListener("input", calc));
+
+  function money(x){ return "₹ " + (x||0).toFixed(2); }
+
+  function calc(){
+    const length = parseFloat($("length").value||0);
+    const height = parseInt($("height").value);
+    const spacing = parseInt($("spacing").value);
+    const lines = parseInt($("lines").value);
+
+    const meshType = $("meshType").value;
+    const thickness = $("thickness").value;
+    const meshSize = $("meshSize").value;
+
+    const barbedType = $("barbedType").value;
+    const kattuType = $("kattuType").value;
+
+    if(!length || length<=0){
+      $("grand").textContent = "₹ 0.00";
+      $("breakdown").innerHTML="";
+      return;
+    }
+
+    const rateSqft = meshRates[meshType][thickness][meshSize];
+
+    // Mesh
+    const areaSqft = length * height;
+    const meshCost = areaSqft * rateSqft;
+
+    // Standing stones (all stones included)
+    const standingStones = Math.ceil(length/spacing) + 1;
+
+    // Support stones (every 9th => 2 supports) + corners (2 corners *2)
+    const supportPositions = Math.floor(standingStones/9);
+    const supportStones = supportPositions * 2;
+    const cornerSupport = 4;
+    const totalSupportStones = supportStones + cornerSupport;
+
+    const standRate = stoneRates[height].standingRate;
+    const supRate   = stoneRates[height].supportRate;
+
+    const standingCost = standingStones * standRate;
+    const supportCost  = totalSupportStones * supRate;
+
+    // Labour for all stones
+    const labourCost = (standingStones + totalSupportStones) * labourPerStone;
+
+    // Barbed
+    const barbedLen = lines * length;
+    const barbedKg = barbedLen / barbedFtPerKg;
+    const barbedCost = barbedKg * barbedRates[barbedType];
+
+    // Kattu
+    const kattuKg = (length/50) * kattuKgPer50ft;
+    const kattuCost = kattuKg * kattuRates[kattuType];
+
+    const grand = meshCost + standingCost + supportCost + labourCost + barbedCost + kattuCost;
+
+    $("grand").textContent = money(grand);
+
+    $("breakdown").innerHTML = `
+      <div class="row"><span>Area (sqft)</span><span>${areaSqft.toFixed(2)}</span></div>
+      <div class="row"><span>Mesh rate</span><span>${money(rateSqft)} / sqft</span></div>
+      <hr style="border:0;border-top:1px solid #eee;margin:10px 0">
+      <div class="row"><span>Mesh cost</span><span>${money(meshCost)}</span></div>
+      <div class="row"><span>Standing stones</span><span>${standingStones}</span></div>
+      <div class="row"><span>Standing cost</span><span>${money(standingCost)}</span></div>
+      <div class="row"><span>Support stones</span><span>${totalSupportStones}</span></div>
+      <div class="row"><span>Support cost</span><span>${money(supportCost)}</span></div>
+      <div class="row"><span>Labour cost</span><span>${money(labourCost)}</span></div>
+      <hr style="border:0;border-top:1px solid #eee;margin:10px 0">
+      <div class="row"><span>Barbed kg</span><span>${barbedKg.toFixed(2)}</span></div>
+      <div class="row"><span>Barbed cost</span><span>${money(barbedCost)}</span></div>
+      <div class="row"><span>Kattu kg</span><span>${kattuKg.toFixed(2)}</span></div>
+      <div class="row"><span>Kattu cost</span><span>${money(kattuCost)}</span></div>
+    `;
+  }
+
+  function resetAll(){
+    $("length").value = 50;
+    $("height").value = 5;
+    $("spacing").value = 8;
+    $("lines").value = 3;
+    $("meshType").value = "Chain Link (GI Wire)";
+    loadOptions();
+    $("barbedType").value = "Normal";
+    $("kattuType").value = "Normal";
+    calc();
+  }
+
+  // init
+  loadOptions();
+  calc();
+</script>
+<script>
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js");
+  }
+</script>
+</body>
+</html>
