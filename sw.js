@@ -1,4 +1,4 @@
-const CACHE = "fencing-cache-v1";
+const CACHE = "fencing-cache-v2";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./sw.js"];
 
 self.addEventListener("install", (e) => {
